@@ -34,9 +34,53 @@ let idleStart: Date | null = null;
 let lockStart: Date | null = null;
 let lastTick: Date | null = null;
 let startedFromTray = false;
+let completedShortBreaks = 0;
+let currentBreakIsLong = false;
 
 let lastCompletedBreakTime: Date | null = new Date();
 let currentBreakStartTime: Date | null = null;
+
+function getNormalizedLongBreakInterval(settings: Settings): number {
+  return Math.max(Math.floor(settings.longBreakInterval || 3), 2);
+}
+
+export function isNextBreakLong(): boolean {
+  const settings: Settings = getSettings();
+  if (!settings.longBreaksEnabled) {
+    return false;
+  }
+  return completedShortBreaks >= getNormalizedLongBreakInterval(settings) - 1;
+}
+
+export function isCurrentBreakLong(): boolean {
+  return havingBreak ? currentBreakIsLong : isNextBreakLong();
+}
+
+export interface BreakCycleStatus {
+  currentSession: number;
+  totalSessions: number;
+  isLongBreakNext: boolean;
+}
+
+export function getBreakCycleStatus(): BreakCycleStatus | null {
+  const settings: Settings = getSettings();
+  if (!settings.longBreaksEnabled) {
+    return null;
+  }
+  const totalSessions = getNormalizedLongBreakInterval(settings);
+  const clampedCompleted = Math.min(completedShortBreaks, totalSessions - 1);
+  return {
+    currentSession: clampedCompleted + 1,
+    totalSessions,
+    isLongBreakNext: clampedCompleted >= totalSessions - 1,
+  };
+}
+
+export function resetBreakCycle(context = "Break cycle reset"): void {
+  completedShortBreaks = 0;
+  log.info(context);
+  buildTray();
+}
 
 export function getBreakTime(): BreakTime {
   return breakTime;
@@ -44,6 +88,9 @@ export function getBreakTime(): BreakTime {
 
 export function getBreakLengthSeconds(): number {
   const settings: Settings = getSettings();
+  if (isCurrentBreakLong()) {
+    return settings.longBreakLengthSeconds || settings.breakLengthSeconds;
+  }
   return settings.breakLengthSeconds;
 }
 
@@ -69,7 +116,30 @@ export function resetTimeSinceLastBreak(context: string): void {
   buildTray();
 }
 
+function advanceBreakCycle(): void {
+  const settings = getSettings();
+  if (!settings.longBreaksEnabled) {
+    completedShortBreaks = 0;
+    return;
+  }
+
+  if (currentBreakIsLong) {
+    completedShortBreaks = 0;
+    log.info("Long break completed; break cycle reset to session 1");
+  } else {
+    const totalSessions = getNormalizedLongBreakInterval(settings);
+    completedShortBreaks = Math.min(
+      completedShortBreaks + 1,
+      totalSessions - 1,
+    );
+    log.info(
+      `Short break completed [completedShortBreaks=${completedShortBreaks}/${totalSessions - 1}]`,
+    );
+  }
+}
+
 function markBreakCompleted(context: string): void {
+  advanceBreakCycle();
   resetTimeSinceLastBreak(context);
   currentBreakStartTime = null;
 }
@@ -77,21 +147,21 @@ function markBreakCompleted(context: string): void {
 export function completeBreakTracking(breakDurationMs: number): void {
   if (!currentBreakStartTime) return;
 
-  const settings = getSettings();
-  const requiredDurationMs = settings.breakLengthSeconds * 1000;
+  const requiredLengthSeconds = getBreakLengthSeconds();
+  const requiredDurationMs = requiredLengthSeconds * 1000;
   const halfRequiredDuration = requiredDurationMs / 2;
 
   if (breakDurationMs >= halfRequiredDuration) {
     markBreakCompleted(
-      `Break completed [duration=${Math.round(
+      `Break completed [isLong=${currentBreakIsLong}] [duration=${Math.round(
         breakDurationMs / 1000,
-      )}s] [required=${settings.breakLengthSeconds}s]`,
+      )}s] [required=${requiredLengthSeconds}s]`,
     );
   } else {
     log.info(
-      `Break too short [duration=${Math.round(
+      `Break too short [isLong=${currentBreakIsLong}] [duration=${Math.round(
         breakDurationMs / 1000,
-      )}s] [required=${settings.breakLengthSeconds}s]`,
+      )}s] [required=${requiredLengthSeconds}s]`,
     );
   }
 
@@ -152,9 +222,17 @@ export function scheduleNextBreak(isPostpone = false): void {
   const settings: Settings = getSettings();
 
   if (idleStart) {
+    const idleDurationSeconds = (+new Date() - +idleStart) / 1000;
     createIdleNotification();
     idleStart = null;
     postponedCount = 0;
+
+    if (
+      settings.longBreaksEnabled &&
+      idleDurationSeconds >= settings.longBreakLengthSeconds
+    ) {
+      completedShortBreaks = 0;
+    }
 
     resetTimeSinceLastBreak("Break auto-detected via idle reset");
   }
@@ -183,6 +261,7 @@ export function endPopupBreak(): void {
   const now = moment();
   havingBreak = false;
   startedFromTray = false;
+  currentBreakIsLong = false;
 
   // If there's no future break scheduled, create a normal break
   if (!existingBreakTime || existingBreakTime <= now) {
@@ -203,6 +282,7 @@ export function getAllowPostpone(): boolean {
 export function postponeBreak(action = "snoozed"): void {
   postponedCount++;
   havingBreak = false;
+  currentBreakIsLong = false;
   log.info(`Break ${action} [count=${postponedCount}]`);
 
   if (action === "skipped") {
@@ -214,11 +294,14 @@ export function postponeBreak(action = "snoozed"): void {
   }
 }
 
-function doBreak(): void {
+function doBreak(forceLongBreak = false): void {
   havingBreak = true;
+  currentBreakIsLong = forceLongBreak || isNextBreakLong();
 
   const settings: Settings = getSettings();
-  log.info(`Break started [type=${settings.notificationType}]`);
+  log.info(
+    `Break started [type=${settings.notificationType}] [isLong=${currentBreakIsLong}]`,
+  );
 
   if (
     settings.notificationType === NotificationType.Notification ||
@@ -229,7 +312,14 @@ function doBreak(): void {
   }
 
   if (settings.notificationType === NotificationType.Notification) {
-    showNotification("Time for a break!", stripHtml(settings.breakMessage));
+    const title = currentBreakIsLong
+      ? settings.longBreakTitle || "Time for a long break!"
+      : settings.breakTitle || "Time for a break!";
+    const message = currentBreakIsLong
+      ? settings.longBreakMessage
+      : settings.breakMessage;
+
+    showNotification(title, stripHtml(message));
     if (settings.soundType !== SoundType.None) {
       sendIpc(
         IpcChannel.SoundStartPlay,
@@ -239,6 +329,7 @@ function doBreak(): void {
     }
     markBreakCompleted("Break completed [type=notification]");
     havingBreak = false;
+    currentBreakIsLong = false;
     scheduleNextBreak();
   }
 
@@ -341,10 +432,10 @@ function checkBreak(): void {
   }
 }
 
-export function startBreakNow(): void {
+export function startBreakNow(forceLongBreak = false): void {
   startedFromTray = true;
   breakTime = moment();
-  doBreak();
+  doBreak(forceLongBreak);
 }
 
 export function wasStartedFromTray(): boolean {
@@ -361,6 +452,7 @@ function tick(): void {
       : inWorkingHours;
 
     if (!wasInWorkingHours && inWorkingHours) {
+      completedShortBreaks = 0;
       resetTimeSinceLastBreak("Reset time since last break [working-hours]");
     }
 
@@ -381,6 +473,7 @@ function tick(): void {
       // notification, so just reset the break
       lockStart = null;
       breakTime = null;
+      completedShortBreaks = 0;
       resetTimeSinceLastBreak("Break auto-detected via system suspension");
     } else if (
       lockStart &&
@@ -433,6 +526,15 @@ export function initBreaks(systemIdleMonitor?: SystemIdleMonitor): void {
   powerMonitor = systemIdleMonitor ?? require("electron").powerMonitor;
 
   const settings: Settings = getSettings();
+
+  if (!settings.longBreaksEnabled) {
+    completedShortBreaks = 0;
+  } else {
+    completedShortBreaks = Math.min(
+      completedShortBreaks,
+      getNormalizedLongBreakInterval(settings) - 1,
+    );
+  }
 
   if (settings.breaksEnabled) {
     scheduleNextBreak();

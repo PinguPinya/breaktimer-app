@@ -21,6 +21,9 @@ process.once("loaded", () => {
     invokeGetBreakLength: () => {
       return ipcRenderer.invoke("BREAK_LENGTH_GET");
     },
+    invokeGetIsLongBreak: () => {
+      return ipcRenderer.invoke("IS_LONG_BREAK_GET");
+    },
     invokeGetSettings: () => {
       return ipcRenderer.invoke("SETTINGS_GET");
     },

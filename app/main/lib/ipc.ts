@@ -7,6 +7,7 @@ import {
   getAllowPostpone,
   getBreakLengthSeconds,
   getTimeSinceLastBreak,
+  isCurrentBreakLong,
   postponeBreak,
   startBreakTracking,
   wasStartedFromTray,
@@ -92,6 +93,11 @@ ipcMain.handle(
 ipcMain.handle(IpcChannel.BreakLengthGet, (): number => {
   log.info(IpcChannel.BreakLengthGet);
   return getBreakLengthSeconds();
+});
+
+ipcMain.handle(IpcChannel.IsLongBreakGet, (): boolean => {
+  log.info(IpcChannel.IsLongBreakGet);
+  return isCurrentBreakLong();
 });
 
 ipcMain.handle(

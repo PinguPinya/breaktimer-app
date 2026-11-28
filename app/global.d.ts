@@ -2,6 +2,7 @@ declare const ipcRenderer: {
   invokeBreakPostpone: (action: string) => Promise<void>;
   invokeGetAllowPostpone: () => Promise<boolean>;
   invokeGetBreakLength: () => Promise<number>;
+  invokeGetIsLongBreak: () => Promise<boolean>;
   invokeGetSettings: () => Promise<unknown>;
   invokeEndSound: (type: string, volume?: number) => Promise<unknown>;
   invokeStartSound: (type: string, volume?: number) => Promise<unknown>;

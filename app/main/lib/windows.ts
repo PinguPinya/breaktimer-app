@@ -1,7 +1,7 @@
 import { app, BrowserWindow, screen } from "electron";
 import log from "electron-log";
 import path from "path";
-import { endPopupBreak } from "./breaks";
+import { endPopupBreak, isCurrentBreakLong } from "./breaks";
 import { getSettings } from "./store";
 
 let settingsWindow: BrowserWindow | null = null;
@@ -105,7 +105,10 @@ export function createBreakWindows(): void {
   if (settings.skipBreakEnabled) buttonCount++;
 
   const notificationWidth =
-    450 + (buttonCount - 1) * 50 + (buttonCount === 3 ? 20 : 0);
+    450 +
+    (buttonCount - 1) * 50 +
+    (buttonCount === 3 ? 20 : 0) +
+    (isCurrentBreakLong() ? 40 : 0);
 
   const displays = screen.getAllDisplays();
   for (let windowIndex = 0; windowIndex < displays.length; windowIndex++) {

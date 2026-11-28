@@ -15,23 +15,26 @@ export default function Break() {
   );
   const [ready, setReady] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [isLongBreak, setIsLongBreak] = useState(false);
   const [sharedBreakEndTime, setSharedBreakEndTime] = useState<number | null>(
     null,
   );
 
   useEffect(() => {
     const init = async () => {
-      const [allowPostpone, settings, timeSince, startedFromTray] =
+      const [allowPostpone, settings, timeSince, startedFromTray, longBreak] =
         await Promise.all([
           ipcRenderer.invokeGetAllowPostpone(),
           ipcRenderer.invokeGetSettings() as Promise<Settings>,
           ipcRenderer.invokeGetTimeSinceLastBreak(),
           ipcRenderer.invokeWasStartedFromTray(),
+          ipcRenderer.invokeGetIsLongBreak(),
         ]);
 
       setAllowPostpone(allowPostpone);
       setSettings(settings);
       setTimeSinceLastBreak(timeSince);
+      setIsLongBreak(longBreak);
 
       // Skip the countdown if immediately start breaks is enabled or started from tray
       if (settings.immediatelyStartBreaks || startedFromTray) {
@@ -141,6 +144,7 @@ export default function Break() {
               settings.skipBreakEnabled && !settings.immediatelyStartBreaks
             }
             timeSinceLastBreak={timeSinceLastBreak}
+            isLongBreak={isLongBreak}
             textColor={settings.textColor}
             backgroundColor={settings.backgroundColor}
           />
@@ -185,8 +189,12 @@ export default function Break() {
       >
         {ready && (
           <BreakProgress
-            breakMessage={settings.breakMessage}
-            breakTitle={settings.breakTitle}
+            breakMessage={
+              isLongBreak ? settings.longBreakMessage : settings.breakMessage
+            }
+            breakTitle={
+              isLongBreak ? settings.longBreakTitle : settings.breakTitle
+            }
             endBreakEnabled={settings.endBreakEnabled}
             onEndBreak={handleEndBreak}
             settings={settings}

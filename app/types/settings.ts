@@ -35,6 +35,11 @@ export interface Settings {
   notificationType: NotificationType;
   breakFrequencySeconds: number;
   breakLengthSeconds: number;
+  longBreaksEnabled: boolean;
+  longBreakInterval: number;
+  longBreakLengthSeconds: number;
+  longBreakTitle: string;
+  longBreakMessage: string;
   postponeLengthSeconds: number;
   postponeLimit: number;
   workingHoursEnabled: boolean;
@@ -75,6 +80,12 @@ export const defaultSettings: Settings = {
   notificationType: NotificationType.Popup,
   breakFrequencySeconds: 28 * 60,
   breakLengthSeconds: 2 * 60,
+  longBreaksEnabled: true,
+  longBreakInterval: 3,
+  longBreakLengthSeconds: 15 * 60,
+  longBreakTitle: "Time for a long break.",
+  longBreakMessage:
+    "Step away from your screen.\nStretch your legs.\nTake a longer recharge.",
   postponeLengthSeconds: 3 * 60,
   postponeLimit: 0,
   workingHoursEnabled: true,

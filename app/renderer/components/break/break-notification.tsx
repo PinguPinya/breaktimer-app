@@ -15,6 +15,7 @@ interface BreakNotificationProps {
   postponeBreakEnabled: boolean;
   skipBreakEnabled: boolean;
   timeSinceLastBreak: number | null;
+  isLongBreak?: boolean;
   textColor: string;
   backgroundColor: string;
 }
@@ -27,6 +28,7 @@ export function BreakNotification({
   postponeBreakEnabled,
   skipBreakEnabled,
   timeSinceLastBreak,
+  isLongBreak = false,
   textColor,
   backgroundColor,
 }: BreakNotificationProps) {
@@ -101,8 +103,12 @@ export function BreakNotification({
             style={{ color: textColor }}
           >
             {phase === "grace"
-              ? "Start your break when ready..."
-              : `Break starting in ${secondsRemaining}s...`}
+              ? isLongBreak
+                ? "Start your long break when ready..."
+                : "Start your break when ready..."
+              : isLongBreak
+                ? `Long break starting in ${secondsRemaining}s...`
+                : `Break starting in ${secondsRemaining}s...`}
           </h2>
           {timeSinceLastBreak !== null && (
             <p

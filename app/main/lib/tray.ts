@@ -7,9 +7,12 @@ import { TrayTextMode } from "../../types/settings";
 import {
   checkIdle,
   checkInWorkingHours,
+  getBreakCycleStatus,
   getBreakTime,
   getTimeSinceLastCompletedBreak,
   isHavingBreak,
+  isNextBreakLong,
+  resetBreakCycle,
   startBreakNow,
 } from "./breaks";
 import {
@@ -177,7 +180,7 @@ export function buildTray(): void {
       title: "About",
       type: "info",
       message: `BreakTimer`,
-      detail: `Build: ${packageJson.version}\n\nWebsite:\nhttps://breaktimer.app\n\nSource Code:\nhttps://github.com/tom-james-watson/breaktimer-app\n\nDistributed under GPL-3.0-or-later license.`,
+      detail: `Build: ${packageJson.version} (Custom — Long Breaks)\n\nWebsite:\nhttps://breaktimer.app\n\nSource Code:\nhttps://github.com/tom-james-watson/breaktimer-app\n\nDistributed under GPL-3.0-or-later license.`,
     });
   };
 
@@ -192,16 +195,22 @@ export function buildTray(): void {
   const idle = checkIdle();
   const havingBreak = isHavingBreak();
   const minsLeft = breakTime?.diff(moment(), "minutes");
+  const cycleStatus = getBreakCycleStatus();
+  const nextBreakIsLong = isNextBreakLong();
+  const breakLabel = nextBreakIsLong ? "Next long break" : "Next break";
+  const cycleSuffix = cycleStatus
+    ? ` (${cycleStatus.currentSession}/${cycleStatus.totalSessions})`
+    : "";
 
   let nextBreak = "";
 
   if (minsLeft !== undefined) {
     if (minsLeft > 1) {
-      nextBreak = `Next break in ${minsLeft} minutes`;
+      nextBreak = `${breakLabel} in ${minsLeft} minutes${cycleSuffix}`;
     } else if (minsLeft === 1) {
-      nextBreak = `Next break in 1 minute`;
+      nextBreak = `${breakLabel} in 1 minute${cycleSuffix}`;
     } else {
-      nextBreak = `Next break in less than a minute`;
+      nextBreak = `${breakLabel} in less than a minute${cycleSuffix}`;
     }
   }
 
@@ -265,11 +274,28 @@ export function buildTray(): void {
       visible: breaksEnabled,
     },
     {
-      label: "Start break now",
+      label: nextBreakIsLong ? "Start long break now" : "Start break now",
       visible: !havingBreak,
       click: () => {
         log.info("Start break now selected");
         startBreakNow();
+      },
+    },
+    {
+      label: "Start long break now",
+      visible: settings.longBreaksEnabled && !havingBreak && !nextBreakIsLong,
+      click: () => {
+        log.info("Start long break now selected");
+        startBreakNow(true);
+      },
+    },
+    {
+      label: "Reset break cycle",
+      visible:
+        cycleStatus !== null && cycleStatus.currentSession > 1 && !havingBreak,
+      click: () => {
+        log.info("Reset break cycle selected");
+        resetBreakCycle("Break cycle reset from tray");
       },
     },
     { type: "separator" },
